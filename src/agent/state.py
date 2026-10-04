@@ -23,6 +23,7 @@ class AgentState(TypedDict):
     extracted_data: dict
     final_response: str | None
     attempt_count: int
+    max_steps: int
     verify_error: str | None
     status: str
     previous_url: str

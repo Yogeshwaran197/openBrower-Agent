@@ -4,12 +4,16 @@ const statusBar = document.getElementById("status-bar");
 const statusText = document.getElementById("status-text");
 const statusSpinner = document.getElementById("status-spinner");
 const currentStepEl = document.getElementById("current-step");
+const maxStepsEl = document.getElementById("max-steps");
 const reasoningLog = document.getElementById("reasoning-log");
 const outputData = document.getElementById("output-data");
 const actionHistory = document.getElementById("action-history");
 const actionHistorySection = document.getElementById("action-history-section");
 const clearLogBtn = document.getElementById("clear-log");
 const copyDataBtn = document.getElementById("copy-data");
+const liveView = document.getElementById("live-view");
+const liveUrl = document.getElementById("live-url");
+const livePlaceholder = document.getElementById("live-placeholder");
 
 let ws = null;
 let isRunning = false;
@@ -47,10 +51,21 @@ function connect(task) {
 
 function handleEvent(msg) {
     switch (msg.type) {
+        case "frame":
+            // Live browser frame streamed from the server as base64 JPEG.
+            liveView.src = "data:image/jpeg;base64," + msg.image;
+            liveView.style.display = "block";
+            livePlaceholder.style.display = "none";
+            liveUrl.textContent = msg.title ? `${msg.title} — ${msg.url}` : msg.url;
+            break;
+
         case "status":
             setStatus(msg.message);
             if (msg.step !== undefined) {
                 currentStepEl.textContent = msg.step;
+            }
+            if (msg.max_steps !== undefined) {
+                maxStepsEl.textContent = msg.max_steps;
             }
             break;
 
@@ -109,6 +124,10 @@ function clearLog() {
     actionHistory.innerHTML = "";
     actionHistorySection.style.display = "none";
     copyDataBtn.style.display = "none";
+    liveView.removeAttribute("src");
+    liveView.style.display = "none";
+    livePlaceholder.style.display = "flex";
+    liveUrl.textContent = "Waiting for browser…";
 }
 
 function addLog(type, label, text, detail) {

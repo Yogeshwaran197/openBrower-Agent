@@ -77,13 +77,19 @@ You are a data extraction assistant. Given a page snapshot and a list of fields 
 to extract, pull out the requested data as a JSON object.
 
 Rules:
-- Return a JSON object with keys matching the requested field names.
-- If a field is not found on the page, set its value to null.
+- Return a JSON object with a key for EVERY requested field.
+- Copy the exact text/values found on the page. Do not paraphrase or summarize.
+- Only set a field to null if that information genuinely does not appear \
+anywhere in the snapshot.
+- For headings and paragraphs, copy the full text, not a fragment.
 - Be precise: extract actual values, not descriptions of values.
 - For product searches, extract from the first matching result set.
 """
 
 EXTRACT_USER = """\
+Page title: {title}
+Page URL: {url}
+
 Page snapshot:
 {observation}
 

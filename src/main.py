@@ -42,6 +42,7 @@ async def run_agent(task: str) -> AgentResponse:
         "extracted_data": {},
         "final_response": None,
         "attempt_count": 0,
+        "max_steps": settings.max_steps,
         "verify_error": None,
         "status": "pending",
         "previous_url": "",
@@ -55,6 +56,11 @@ async def run_agent(task: str) -> AgentResponse:
         final_state = None
         async for event in graph.astream(initial_state):
             for node_name, node_output in event.items():
+                if node_name == "observe" and node_output:
+                    obs = node_output.get("observation")
+                    if obs:
+                        print(f"  Page: {obs.title} ({obs.url})")
+
                 if node_name == "reason" and node_output:
                     reasoning = node_output.get("reasoning", "")
                     action = node_output.get("chosen_action")

@@ -44,7 +44,26 @@
                     <span id="status-text">Initializing...</span>
                 </div>
                 <div class="step-counter">
-                    Step <span id="current-step">0</span> / <span id="max-steps">5</span>
+                    Step <span id="current-step">0</span> / <span id="max-steps">10</span>
+                </div>
+            </section>
+
+            <section class="panel live-panel">
+                <div class="panel-header">
+                    <h2>Live Browser</h2>
+                    <span class="live-url" id="live-url">Waiting for browser…</span>
+                </div>
+                <div class="panel-body live-body">
+                    <div class="live-placeholder" id="live-placeholder">
+                        <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#64748b" stroke-width="1.5">
+                            <rect x="6" y="10" width="36" height="28" rx="3"/>
+                            <path d="M6 17H42"/>
+                            <circle cx="10" cy="13.5" r="1" fill="#64748b"/>
+                            <circle cx="14" cy="13.5" r="1" fill="#64748b"/>
+                        </svg>
+                        <p>The agent's browser appears here once a task starts</p>
+                    </div>
+                    <img id="live-view" alt="Live browser view" />
                 </div>
             </section>
 

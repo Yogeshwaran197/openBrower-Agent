@@ -15,13 +15,23 @@ class Settings(BaseSettings):
 
     groq_api_key: str = ""
     groq_model: str = "qwen/qwen3.8-27b"
-    groq_max_tokens: int = 800
+    # Extraction returns JSON strings with escaped quotes, so long paragraphs
+    # consume many tokens — 800 truncated the output and broke parsing.
+    groq_max_tokens: int = 4096
 
-    browser_headless: bool = True
-    browser_slow_mo: int = 0
+    # Visible by default so the user can watch the agent browse. Set
+    # OB_BROWSER_HEADLESS=true for background/CI use.
+    browser_headless: bool = False
+    # Small delay between Playwright actions so a human can follow along.
+    browser_slow_mo: int = 300
     browser_timeout: int = 30_000  # milliseconds
 
-    max_steps: int = 5
+    # Stream the browser's screen into the web UI over the existing WebSocket.
+    browser_live_view: bool = True
+    browser_screencast_fps: int = 4
+    browser_screencast_quality: int = 60
+
+    max_steps: int = 10
     max_verify_retries: int = 3
 
     log_dir: str = "logs"

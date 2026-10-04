@@ -4,7 +4,7 @@ An AI-powered browser automation agent that observes, reasons about, and interac
 
 ## Overview
 
-OpenBrower Agent is a Python application that takes a plain-English task description (e.g. *"Find the cheapest laptop on Amazon under $500"*) and executes it in a headless browser. The agent uses a **LangGraph state machine** to cycle through observe → reason → act loops until the task is complete or a step limit is reached.
+OpenBrower Agent is a Python application that takes a plain-English task description (e.g. *"Find the cheapest laptop on Amazon under $500"*) and executes it in a **visible browser** (headless is optional). The agent uses a **LangGraph state machine** to cycle through observe → reason → act loops until the task is complete or a step limit is reached. The web UI streams a live view of the browser as the agent works.
 
 The agent sees the page through **accessibility tree snapshots** (not screenshots), reasons about what to do next via an LLM, and executes browser actions like clicking, typing, scrolling, navigating, and extracting data.
 
@@ -16,11 +16,11 @@ The agent runs a loop with five stages:
 initialize → observe → reason → act → [respond or loop]
 ```
 
-1. **Initialize** — The LLM decomposes the user's task into ordered sub-steps. A headless Chromium browser is launched via Playwright.
+1. **Initialize** — The LLM decomposes the user's task into ordered sub-steps. A Chromium browser is launched via Playwright (visible by default).
 2. **Observe** — The current page state is captured using Playwright's `aria_snapshot()`, which produces an accessibility tree (ARIA roles, labels, text content).
 3. **Reason** — The page snapshot, task description, sub-steps, action history, and any verification errors are sent to the LLM. The LLM chooses the single next action (e.g. click a button, type into a search box, navigate to a URL).
 4. **Act** — The chosen action is executed on the page. After execution, a verification step checks whether the action had the expected effect (URL changed, DOM updated, no errors appeared).
-5. **Respond** — If the LLM chooses `DONE` or `FAIL`, or the step limit (default: 5) is reached, the agent returns a final result with any extracted data.
+5. **Respond** — If the LLM chooses `DONE` or `FAIL`, or the step limit (default: 10) is reached, the agent returns a final result with any extracted data.
 
 ### Routing Logic
 
@@ -86,7 +86,7 @@ The agent can perform these browser actions:
 - **Python 3.13+** — Language runtime
 - **LangGraph / LangChain** — Agent loop and structured LLM output
 - **Groq API** — Fast LLM inference (default model: `qwen/qwen3.8-27b`)
-- **Playwright** — Headless Chromium browser automation
+- **Playwright** — Chromium browser automation (visible by default)
 - **Pydantic** — Data models and settings validation
 - **FastAPI + WebSockets** — Web server interface
 - **uv** — Package management
@@ -125,11 +125,14 @@ Optional settings (can also be set as environment variables with `OB_` prefix):
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `GROQ_MODEL` | `qwen/qwen3.8-27b` | LLM model to use |
-| `GROQ_MAX_TOKENS` | `800` | Max tokens per LLM response |
-| `OB_BROWSER_HEADLESS` | `true` | Run browser in headless mode |
-| `OB_BROWSER_SLOW_MO` | `0` | Delay between Playwright actions (ms) |
+| `GROQ_MAX_TOKENS` | `4096` | Max tokens per LLM response |
+| `OB_BROWSER_HEADLESS` | `false` | Run browser in headless/background mode (default is visible) |
+| `OB_BROWSER_SLOW_MO` | `300` | Delay between Playwright actions (ms) |
 | `OB_BROWSER_TIMEOUT` | `30000` | Page timeout (ms) |
-| `OB_MAX_STEPS` | `5` | Max agent loop iterations |
+| `OB_BROWSER_LIVE_VIEW` | `true` | Stream the browser into the web UI over the WebSocket |
+| `OB_BROWSER_SCREENCAST_FPS` | `4` | Live-view frame rate (frames per second) |
+| `OB_BROWSER_SCREENCAST_QUALITY` | `60` | Live-view JPEG quality (1-100) |
+| `OB_MAX_STEPS` | `10` | Max agent loop iterations |
 
 ## Usage
 

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import string
 import time
+from collections.abc import Callable
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -39,19 +41,39 @@ def _format_history(history: list) -> str:
 
 
 def _obs_to_str(obs: Observation | None) -> str:
-    """Extract a string representation of an observation for comparison."""
+    """Build the text representation of an observation for LLM prompts.
+
+    Prefers the ARIA snapshot; appends the page's visible text when present,
+    since JS-rendered pages often have thin accessibility trees.
+    """
     if not obs:
         return ""
-    if obs.accessibility_tree and "snapshot" in obs.accessibility_tree:
-        return obs.accessibility_tree["snapshot"]
+    parts: list[str] = []
+    if obs.accessibility_tree and obs.accessibility_tree.get("snapshot"):
+        parts.append(obs.accessibility_tree["snapshot"])
     if obs.cleaned_html:
-        return obs.cleaned_html
-    return ""
+        parts.append(obs.cleaned_html)
+    return "\n\n".join(parts)
+
+
+class _SafeDict(dict):
+    """Format mapping that leaves unknown placeholders untouched."""
+
+    def __missing__(self, key: str) -> str:
+        return "{" + key + "}"
+
+
+def safe_format(template: str, **kwargs: object) -> str:
+    """str.format that tolerates stray braces in page content.
+
+    Page text frequently contains '{' and '}' which crash plain .format().
+    """
+    return string.Formatter().vformat(template, (), _SafeDict(**kwargs))
 
 
 def create_nodes(
     llm: LLMClient, engine: BrowserEngine
-) -> dict[str, callable]:
+) -> dict[str, Callable]:
     """Factory: returns all node functions with dependencies closed over."""
 
     async def initialize(state: AgentState) -> dict:
@@ -59,7 +81,8 @@ def create_nodes(
         decomposition = await structured_llm.ainvoke(
             [
                 SystemMessage(content=DECOMPOSE_SYSTEM),
-                HumanMessage(content=DECOMPOSE_USER.format(task=state["task"])),
+                # safe_format tolerates '{' / '}' inside the user's task text.
+                HumanMessage(content=safe_format(DECOMPOSE_USER, task=state["task"])),
             ]
         )
         await engine.start()
@@ -92,17 +115,14 @@ def create_nodes(
 
     async def reason(state: AgentState) -> dict:
         obs = state.get("observation")
-        if obs and obs.accessibility_tree:
-            # New format: {"snapshot": "...yaml string..."}
-            obs_str = obs.accessibility_tree.get("snapshot", "")
-        elif obs and obs.cleaned_html:
-            obs_str = obs.cleaned_html[:3000]
-        else:
+        obs_str = _obs_to_str(obs)
+        if not obs_str.strip():
             obs_str = "No observation available."
 
         history_str = _format_history(state.get("action_history", []))
 
-        user_prompt = REASON_USER.format(
+        user_prompt = safe_format(
+            REASON_USER,
             task=state["task"],
             sub_steps="\n".join(f"- {s}" for s in state.get("task_steps", [])),
             url=state.get("page_url", "unknown"),
@@ -134,26 +154,29 @@ def create_nodes(
         obs_before = await observe(page)
         dom_before = _obs_to_str(obs_before)
 
-        if (
-            action.type == ActionType.NAVIGATE
-            and action.value
-            and (page.url == "about:blank" or state.get("page_url", "") == "")
-        ):
-            await engine.navigate(action.value)
-
+        # Every action (including the first NAVIGATE) goes through execute_action
+        # so a failure becomes a verify_error the agent can react to, rather than
+        # an exception that aborts the whole run.
         success, error = await execute_action(page, action)
 
         # Handle extraction: use LLM to pull structured data from the page
         extracted = dict(state.get("extracted_data", {}))
         if action.type == ActionType.EXTRACT and success:
             try:
+                # Give JS-rendered content a moment to paint before capturing,
+                # otherwise the snapshot is captured while the page is still blank.
+                await page.wait_for_timeout(2000)
                 obs_current = await observe(page)
                 obs_text = _obs_to_str(obs_current)
+                if not obs_text.strip():
+                    raise ValueError(
+                        "Page snapshot is empty; the page may not have rendered."
+                    )
                 fields = action.extract_fields or ["data"]
 
                 # Handle metadata fields directly from the page
                 if "title" in fields:
-                    extracted["title"] = await page.title()
+                    extracted["title"] = obs_current.title
                     fields = [f for f in fields if f != "title"]
                 if "url" in fields:
                     extracted["url"] = page.url
@@ -162,8 +185,11 @@ def create_nodes(
                 # Use LLM for remaining non-metadata fields
                 if fields:
                     structured_llm = llm.with_structured_output(ExtractionResult)
-                    extract_prompt = EXTRACT_USER.format(
-                        observation=obs_text[:6000],
+                    extract_prompt = safe_format(
+                        EXTRACT_USER,
+                        title=obs_current.title,
+                        url=obs_current.url,
+                        observation=obs_text[:8000],
                         fields=", ".join(fields),
                     )
                     result = await structured_llm.ainvoke(
@@ -184,7 +210,25 @@ def create_nodes(
                     if isinstance(parsed, list):
                         extracted["products"] = parsed
                     elif isinstance(parsed, dict):
-                        extracted.update(parsed)
+                        # Keep only non-null values, and keep previously
+                        # extracted values over fresh nulls.
+                        merged = False
+                        missing: list[str] = []
+                        for key, val in parsed.items():
+                            if val is None:
+                                missing.append(key)
+                                continue
+                            extracted[key] = val
+                            merged = True
+                        if not merged:
+                            # Treat a fully-null result as a failed action so the
+                            # agent retries (e.g. scrolls or waits for render)
+                            # instead of completing with null values.
+                            raise ValueError(
+                                "Fields not found on page: "
+                                f"{', '.join(missing) or 'unknown'}. "
+                                "The page may need scrolling or more render time."
+                            )
                     else:
                         extracted["raw"] = raw
             except Exception as e:
@@ -243,9 +287,10 @@ def create_nodes(
             final = action.value or "Task completed."
         else:
             status = "completed" if not state.get("verify_error") else "failed"
+            max_steps = state.get("max_steps", 10)
             final = (
                 f"Max steps reached. Last state: {state.get('verify_error') or 'OK'}"
-                if state.get("attempt_count", 0) >= 5
+                if state.get("attempt_count", 0) >= max_steps
                 else "Task completed."
             )
         return {
@@ -269,10 +314,11 @@ def should_continue(state: AgentState) -> str:
         return "respond"
     if action.type in (ActionType.DONE, ActionType.FAIL):
         return "respond"
+    max_steps = state.get("max_steps", 10)
     if state.get("verify_error"):
-        if state.get("attempt_count", 0) >= 5:
+        if state.get("attempt_count", 0) >= max_steps:
             return "respond"
         return "reason"
-    if state.get("attempt_count", 0) >= 5:
+    if state.get("attempt_count", 0) >= max_steps:
         return "respond"
     return "observe"

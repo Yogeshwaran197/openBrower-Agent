@@ -1,0 +1,13 @@
+C:\ProgramData\anaconda3\Lib\site-packages\langgraph\cache\base\__init__.py:8: LangChainPendingDeprecationWarning: The default value of `allowed_objects` will change in a future version. Pass an explicit value (e.g., allowed_objects='messages' or allowed_objects='core') to suppress this warning.
+  from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+INFO:     Started server process [1992]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:57359 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52612 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52612 - "GET /static/style.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59577 - "GET /static/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59577 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:64196 - "WebSocket /ws?task=Navigate%20to%20https%3A%2F%2Famazon.com%20and%20extract%20the%20page%27s%20main%20heading%20and%20the%20first%20paragraph%20text" [accepted]
+INFO:     connection open

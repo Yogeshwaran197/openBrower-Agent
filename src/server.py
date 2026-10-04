@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
@@ -50,6 +51,32 @@ async def run_agent_ws(task: str, ws: WebSocket):
     engine = BrowserEngine(settings)
     graph = build_graph(llm, engine)
 
+    # Throttle live-view frames to browser_screencast_fps so the WebSocket is
+    # not flooded and the agent is not slowed down.
+    frame_interval = 1.0 / max(settings.browser_screencast_fps, 1)
+    last_frame_at = 0.0
+
+    async def send_frame(image: str, metadata: dict) -> None:
+        nonlocal last_frame_at
+        now = time.monotonic()
+        if now - last_frame_at < frame_interval:
+            return  # drop this frame; we are already at the target rate
+        last_frame_at = now
+
+        page = engine.active_page
+        url = ""
+        title = ""
+        if page is not None:
+            url = page.url
+            with contextlib.suppress(Exception):
+                title = await page.title()
+        await send_event(ws, {
+            "type": "frame",
+            "image": image,
+            "url": url,
+            "title": title,
+        })
+
     initial_state: AgentState = {
         "task": task,
         "task_steps": [],
@@ -64,6 +91,7 @@ async def run_agent_ws(task: str, ws: WebSocket):
         "extracted_data": {},
         "final_response": None,
         "attempt_count": 0,
+        "max_steps": settings.max_steps,
         "verify_error": None,
         "status": "pending",
         "previous_url": "",
@@ -79,10 +107,13 @@ async def run_agent_ws(task: str, ws: WebSocket):
 
                 if node_name == "initialize":
                     steps = node_output.get("task_steps", [])
+                    # The initialize node has started the browser by now.
+                    await engine.start_screencast(send_frame)
                     await send_event(ws, {
                         "type": "status",
                         "message": f"Task decomposed into {len(steps)} steps. Opening browser...",
                         "step": 0,
+                        "max_steps": settings.max_steps,
                     })
 
                 elif node_name == "observe":
@@ -151,6 +182,8 @@ async def run_agent_ws(task: str, ws: WebSocket):
     except Exception as e:
         await send_event(ws, {"type": "error", "message": str(e)})
     finally:
+        with contextlib.suppress(Exception):
+            await engine.stop_screencast()
         await engine.close()
 
 
@@ -163,7 +196,8 @@ async def websocket_endpoint(websocket: WebSocket, task: str = ""):
         return
 
     await run_agent_ws(task, websocket)
-    await websocket.close()
+    with contextlib.suppress(Exception):
+        await websocket.close()
 
 
 def main():

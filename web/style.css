@@ -453,3 +453,49 @@ textarea::placeholder {
 .data-json .string { color: #86efac; }
 .data-json .number { color: #fbbf24; }
 .data-json .null { color: var(--text-muted); }
+
+/* ===== Live Browser ===== */
+.live-url {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    max-width: 65%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.live-body {
+    padding: 0;
+    max-height: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    min-height: 240px;
+}
+
+#live-view {
+    display: none;
+    width: 100%;
+    height: auto;
+    max-height: 560px;
+    object-fit: contain;
+    background: #000;
+}
+
+.live-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    text-align: center;
+    gap: 16px;
+}
+
+.live-placeholder p {
+    font-size: 0.85rem;
+    max-width: 280px;
+}
